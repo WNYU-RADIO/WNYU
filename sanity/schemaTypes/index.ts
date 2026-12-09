@@ -1,6 +1,7 @@
 export * from './announcementType';
 export * from './archiveNews';
 export * from './articleType';
+export * from './blockedArchive';
 export * from './collectionHighlight';
 export * from './footerType';
 export * from './managementCardType';
