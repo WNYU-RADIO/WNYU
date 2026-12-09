@@ -3,19 +3,28 @@ import Link from 'next/link';
 import ArchivePlayer from '@/app/components/ArchivePlayer';
 import { fetchWnyu } from '@/app/server-api';
 import { trimSpinitronDescriptionString } from '@/app/utils';
+import { client } from '@/sanity/lib/client';
 import type { Persona, Playlist, SpinsResponse } from '@wnyu/spinitron-sdk';
 
 type PlaylistParams = Promise<{ playlistId: string }>;
+
+const IS_ARCHIVE_BLOCKED_QUERY =
+  'count(*[_type == "blockedArchive" && playlistId == $playlistId && active != false]) > 0';
 
 export default async function Page({ params }: { params: PlaylistParams }) {
   const { playlistId } = await params;
   const encodedPlaylistId = encodeURIComponent(playlistId);
 
-  const [playlist, spins] = await Promise.all([
+  const [playlist, spins, isArchiveBlocked] = await Promise.all([
     fetchWnyu<Playlist>(`playlists/${encodedPlaylistId}`),
     fetchWnyu<SpinsResponse>(
       'spins',
       new URLSearchParams({ playlist_id: playlistId, count: '100' }),
+    ),
+    client.fetch<boolean>(
+      IS_ARCHIVE_BLOCKED_QUERY,
+      { playlistId },
+      { next: { revalidate: 60 } },
     ),
   ]);
   const persona = await fetchWnyu<Persona>(`personas/${playlist.persona_id}`);
@@ -50,7 +59,14 @@ export default async function Page({ params }: { params: PlaylistParams }) {
           <p className="mt-4 hidden md:block">
             {trimSpinitronDescriptionString(playlist.description)}
           </p>
-          {playlist.start && (
+          {isArchiveBlocked && (
+            <div className="mt-6 border border-black p-4 text-center">
+              <p className="text-sm font-bold uppercase tracking-wider text-black">
+                Broadcast Archive Unavailable
+              </p>
+            </div>
+          )}
+          {!isArchiveBlocked && playlist.start && (
             <div className="mt-6 md:block">
               <ArchivePlayer
                 durationSeconds={playlist.duration}
